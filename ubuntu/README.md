@@ -40,6 +40,7 @@ e.g. distrobox or per-project dev containers) and mount only the folders each on
 Goes into containers, not onto the host:
 - mise and what it manages: node 24, dotnet sdk (+ `dotnet-ef`), python/uv, rust/cargo
 - go toolchain + `gopls`, `delve`, `air`, `tea`, `templ`
+- tokei (line counter)
 - npm -g tools: `opencode-ai prettier ralph-tui vscode-langservers-extracted workbench-arch-mcp`,
   `@earendil-works/*`, `@olrtg/*`, `@openai/*` (check which are still wanted)
 - AI agents (Claude Code, opencode, codex, ...): run inside a container with only the target
@@ -54,4 +55,4 @@ Goes into containers, not onto the host:
 - `chsh -s /usr/bin/fish`; re-pair Syncthing (phone dcim/pictures, sync2)
 
 ## Tried and dropped on Fedora (do not reinstall)
-qtile, rofi, pywlroots, xset/xev/xinput, Xephyr, XFCE and GNOME groups, Thunar, sxiv, vapoursynth, video-downloader, Handy, rpm-ostree, cherrytree, zen browser, czkawka, heroic, speedofsound.
+qtile, rofi, pywlroots, xset/xev/xinput, Xephyr, XFCE and GNOME groups, Thunar, sxiv, vapoursynth, video-downloader, Handy, rpm-ostree, uhubctl, cherrytree, zen browser, czkawka, heroic, speedofsound.
