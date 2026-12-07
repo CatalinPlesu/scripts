@@ -1,0 +1,298 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ── archive ──────────────────────────────────────────────────────────────────
+# Archive a code project: clean artifacts, pack, remove source folder.
+# Usage: archive [OPTIONS] <project-folder>
+
+usage() {
+  cat <<'EOF'
+Usage: archive [OPTIONS] <project-folder>
+
+Archive a code project by cleaning build artifacts/dependencies,
+compressing it, and removing the source folder.
+
+Options:
+  -f, --format FORMAT   Output format (default: zip)
+                        Supported: zip, tar.gz, tar.bz2, tar.xz, 7z
+  -d, --dest DIR        Destination directory (default: current dir)
+  -k, --keep            Keep source folder after archiving
+  -n, --dry-run         Show what would be done without doing it
+  -v, --verbose         Verbose output
+  -h, --help            Show this help
+
+Examples:
+  archive python-crawler
+  archive -f tar.gz myproject
+  archive -d /tmp/backups -f 7z myproject
+EOF
+  exit 0
+}
+
+# ── defaults ─────────────────────────────────────────────────────────────────
+FORMAT="zip"
+DEST="."
+KEEP=false
+DRY_RUN=false
+VERBOSE=false
+
+# ── parse args ───────────────────────────────────────────────────────────────
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -f|--format)  FORMAT="$2"; shift 2 ;;
+    -d|--dest)    DEST="$2"; shift 2 ;;
+    -k|--keep)    KEEP=true; shift ;;
+    -n|--dry-run) DRY_RUN=true; shift ;;
+    -v|--verbose) VERBOSE=true; shift ;;
+    -h|--help)    usage ;;
+    -*)           echo "Unknown option: $1" >&2; exit 1 ;;
+    *)            PROJECT="$1"; shift ;;
+  esac
+done
+
+if [[ -z "${PROJECT:-}" ]]; then
+  echo "Error: project folder argument required." >&2
+  echo "Run 'archive --help' for usage." >&2
+  exit 1
+fi
+
+# ── resolve project path ────────────────────────────────────────────────────
+if [[ ! -d "$PROJECT" ]]; then
+  echo "Error: '$PROJECT' is not a directory or does not exist." >&2
+  exit 1
+fi
+
+PROJECT_DIR="$(cd "$PROJECT" && pwd)"
+PROJECT_NAME="$(basename "$PROJECT_DIR")"
+DEST_DIR="$(cd "$DEST" && pwd)"
+ARCHIVE_PATH="${DEST_DIR}/${PROJECT_NAME}"
+
+# ── helper: dry-run print ───────────────────────────────────────────────────
+log() {
+  if $DRY_RUN; then
+    echo "  [dry-run] $*"
+  elif $VERBOSE; then
+    echo "  $*"
+  fi
+}
+
+# ── helper: rm with sudo fallback ──────────────────────────────────────────
+safe_rm() {
+  if $DRY_RUN; then
+    echo "  [dry-run] rm -rf $*"
+    return 0
+  fi
+  if rm -rf "$@" 2>/dev/null; then
+    return 0
+  fi
+  # permission denied or similar - escalate
+  echo "  (retrying with sudo)"
+  sudo rm -rf "$@"
+}
+
+# ── build artifact directories per ecosystem ─────────────────────────────────
+# Each line: a directory or glob pattern (relative to project root) to delete.
+CLEAN_TARGETS=(
+  # ── Git ───────────────────────────────────────────────
+  ".git"
+
+  # ── Python ────────────────────────────────────────────
+  "venv" ".venv" "env" ".env" "__pycache__"
+  "*.pyc" "*.pyo" "*.egg-info" "dist" "build"
+  ".mypy_cache" ".pytest_cache" ".ruff_cache"
+  ".tox" ".nox" "*.egg"
+
+  # ── Node / JavaScript / TypeScript ────────────────────
+  "node_modules" "dist" "build" ".cache"
+  ".parcel-cache" ".next" ".nuxt" ".output"
+  "coverage" ".nyc_output" "*.tsbuildinfo"
+
+  # ── Go ────────────────────────────────────────────────
+  "bin" "pkg" "vendor"
+
+  # ── Rust / Cargo ──────────────────────────────────────
+  "target"
+
+  # ── .NET / C# ────────────────────────────────────────
+  "bin" "obj" "Debug" "Release"
+  "*.nupkg" "*.snupkg"
+
+  # ── Java / Kotlin / Gradle / Maven ────────────────────
+  "build" "out" "bin"
+  ".gradle" ".mvn"
+  "target"  # Maven
+  "*.class" "*.jar" "*.war" "*.ear"
+
+  # ── Ruby ──────────────────────────────────────────────
+  "vendor/bundle" ".bundle" "*.gem"
+
+  # ── PHP / Composer ────────────────────────────────────
+  "vendor"
+
+  # ── Dart / Flutter ────────────────────────────────────
+  ".dart_tool" "build" "*.iml"
+  ".pub-cache" ".pub"
+
+  # ── Elixir ────────────────────────────────────────────
+  "_build" "deps"
+
+  # ── Haskell ───────────────────────────────────────────
+  ".stack-work" "dist-newstyle"
+
+  # ── Zig ───────────────────────────────────────────────
+  "zig-cache" "zig-out"
+
+  # ── Nim ───────────────────────────────────────────────
+  "nimcache" "nimblecache"
+
+  # ── Scala / SBT ───────────────────────────────────────
+  "target" "project/target" "project/project"
+
+  # ── C / C++ ──────────────────────────────────────────
+  "build" "cmake-build-*" "CMakeFiles"
+
+  # ── Editors / IDEs ───────────────────────────────────
+  ".idea" ".vscode" "*.swp" "*.swo" "*~"
+  ".project" ".classpath" ".settings"
+
+  # ── OS junk ──────────────────────────────────────────
+  ".DS_Store" "Thumbs.db" "desktop.ini"
+
+  # ── Misc ─────────────────────────────────────────────
+  "*.log" "*.tmp" "*.bak" "*.orig"
+)
+
+# ── phase 1: git clean (removes gitignored files) ───────────────────────────
+echo "==> Phase 1: Removing gitignored files..."
+if [[ -d "${PROJECT_DIR}/.git" ]]; then
+  if $DRY_RUN; then
+    echo "  [dry-run] git -C \"$PROJECT_DIR\" clean -fdx"
+  else
+    if ! git -C "$PROJECT_DIR" clean -fdx 2>/dev/null; then
+      echo "  (retrying git clean with sudo)"
+      sudo git -C "$PROJECT_DIR" clean -fdx
+    fi
+    if $VERBOSE; then
+      echo "  git clean done."
+    fi
+  fi
+else
+  echo "  No .git found, skipping git clean."
+fi
+
+# ── phase 2: remove known artifact directories/files ────────────────────────
+echo "==> Phase 2: Cleaning build artifacts..."
+
+for target in "${CLEAN_TARGETS[@]}"; do
+  # Use find for glob patterns (contains * or ?)
+  if [[ "$target" == *"*"* ]] || [[ "$target" == *"?"* ]]; then
+    while IFS= read -r -d '' match; do
+      log "rm -rf $match"
+      safe_rm "$match"
+    done < <(find "$PROJECT_DIR" -path "$PROJECT_DIR/$target" -print0 2>/dev/null || true)
+  else
+    # Direct path: remove if exists
+    full="${PROJECT_DIR}/${target}"
+    if [[ -e "$full" ]]; then
+      log "rm -rf $full"
+      safe_rm "$full"
+    fi
+  fi
+done
+
+# ── phase 3: remove common config files that may contain secrets ─────────────
+echo "==> Phase 3: Cleaning sensitive config files..."
+SENSITIVE_FILES=(
+  ".env" ".env.*" "*.pem" "*.key" "*.p12" "*.pfx"
+  "credentials.json" "service-account*.json"
+  ".npmrc" ".pypirc" ".gem/credentials"
+  "id_rsa" "id_ed25519" "*.keystore"
+)
+for pattern in "${SENSITIVE_FILES[@]}"; do
+  while IFS= read -r -d '' match; do
+    log "rm -f $match"
+    safe_rm "$match"
+  done < <(find "$PROJECT_DIR" -name "$pattern" -not -path "*/.git/*" -print0 2>/dev/null || true)
+done
+
+# ── phase 4: create archive ─────────────────────────────────────────────────
+echo "==> Phase 4: Creating archive..."
+case "$FORMAT" in
+  zip)
+    log "zip -r -q ${ARCHIVE_PATH}.zip $PROJECT_NAME"
+    if ! $DRY_RUN; then
+      if ! zip -r -q "${ARCHIVE_PATH}.zip" "$PROJECT_NAME" -x ".*" 2>/dev/null; then
+        echo "  (retrying with sudo)"
+        sudo zip -r -q "${ARCHIVE_PATH}.zip" "$PROJECT_NAME" -x ".*"
+      fi
+    fi
+    ;;
+  tar.gz|tgz)
+    log "tar -czf ${ARCHIVE_PATH}.tar.gz $PROJECT_NAME"
+    if ! $DRY_RUN; then
+      if ! tar -czf "${ARCHIVE_PATH}.tar.gz" "$PROJECT_NAME" 2>/dev/null; then
+        echo "  (retrying with sudo)"
+        sudo tar -czf "${ARCHIVE_PATH}.tar.gz" "$PROJECT_NAME"
+      fi
+    fi
+    ;;
+  tar.bz2|tbz2)
+    log "tar -cjf ${ARCHIVE_PATH}.tar.bz2 $PROJECT_NAME"
+    if ! $DRY_RUN; then
+      if ! tar -cjf "${ARCHIVE_PATH}.tar.bz2" "$PROJECT_NAME" 2>/dev/null; then
+        echo "  (retrying with sudo)"
+        sudo tar -cjf "${ARCHIVE_PATH}.tar.bz2" "$PROJECT_NAME"
+      fi
+    fi
+    ;;
+  tar.xz|txz)
+    log "tar -cJf ${ARCHIVE_PATH}.tar.xz $PROJECT_NAME"
+    if ! $DRY_RUN; then
+      if ! tar -cJf "${ARCHIVE_PATH}.tar.xz" "$PROJECT_NAME" 2>/dev/null; then
+        echo "  (retrying with sudo)"
+        sudo tar -cJf "${ARCHIVE_PATH}.tar.xz" "$PROJECT_NAME"
+      fi
+    fi
+    ;;
+  7z)
+    log "7z a ${ARCHIVE_PATH}.7z $PROJECT_NAME"
+    if ! $DRY_RUN; then
+      if ! 7z a "${ARCHIVE_PATH}.7z" "$PROJECT_NAME" > /dev/null 2>/dev/null; then
+        echo "  (retrying with sudo)"
+        sudo 7z a "${ARCHIVE_PATH}.7z" "$PROJECT_NAME" > /dev/null
+      fi
+    fi
+    ;;
+  *)
+    echo "Error: unsupported format '$FORMAT'." >&2
+    echo "Supported: zip, tar.gz, tar.bz2, tar.xz, 7z" >&2
+    exit 1
+    ;;
+esac
+
+ARCHIVE_FILE="${ARCHIVE_PATH}.${FORMAT}"
+if [[ "$FORMAT" == "tar.gz" ]] || [[ "$FORMAT" == "tar.bz2" ]] || [[ "$FORMAT" == "tar.xz" ]]; then
+  # For tar variants, get actual filename
+  case "$FORMAT" in
+    tar.gz|tgz)  ARCHIVE_FILE="${ARCHIVE_PATH}.tar.gz" ;;
+    tar.bz2|tbz2) ARCHIVE_FILE="${ARCHIVE_PATH}.tar.bz2" ;;
+    tar.xz|txz)  ARCHIVE_FILE="${ARCHIVE_PATH}.tar.xz" ;;
+  esac
+fi
+
+# ── phase 5: remove source folder ───────────────────────────────────────────
+if ! $KEEP; then
+  echo "==> Phase 5: Removing source folder..."
+  log "rm -rf $PROJECT_DIR"
+  safe_rm "$PROJECT_DIR"
+else
+  echo "==> Phase 5: Keeping source folder (--keep)."
+fi
+
+# ── done ────────────────────────────────────────────────────────────────────
+if ! $DRY_RUN && [[ -f "${ARCHIVE_PATH}.${FORMAT}" ]]; then
+  SIZE=$(du -h "${ARCHIVE_PATH}.${FORMAT}" | cut -f1)
+  echo "==> Done! Archive: ${ARCHIVE_PATH}.${FORMAT} ($SIZE)"
+elif ! $DRY_RUN; then
+  echo "==> Done! Archive: ${ARCHIVE_PATH}.${FORMAT}"
+fi
