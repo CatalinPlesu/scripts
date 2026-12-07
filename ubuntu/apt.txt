@@ -26,16 +26,12 @@ uhubctl
 radeontop
 neovim
 kitty
-# dev
+# dev (host stays minimal: toolchains live in containers, see README)
 build-essential
 git
-golang-go
-python3-pip
 podman
 podman-docker
 podman-compose
-libglib2.0-dev
-libgtk-4-dev
 # desktop
 keepassxc
 qbittorrent
