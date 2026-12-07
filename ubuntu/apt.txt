@@ -1,0 +1,52 @@
+# Ubuntu 24.04: packages deliberately installed on the Fedora laptop (from dnf history)
+# shell / cli
+fish
+zoxide
+fzf
+eza
+btop
+htop
+fastfetch
+fd-find
+ripgrep
+ugrep
+tldr
+tokei
+yt-dlp
+ffmpeg
+unrar
+restic
+syncthing
+adb
+fastboot
+squashfs-tools
+sysstat
+xclip
+uhubctl
+radeontop
+neovim
+kitty
+# dev
+build-essential
+git
+golang-go
+python3-pip
+podman
+podman-docker
+podman-compose
+libglib2.0-dev
+libgtk-4-dev
+# desktop
+keepassxc
+qbittorrent
+krita
+flameshot
+calibre
+zeal
+qutebrowser
+qdirstat
+fonts-jetbrains-mono
+fonts-font-awesome
+ubuntu-restricted-extras
+steam-installer
+flatpak

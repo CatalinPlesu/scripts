@@ -1,0 +1,14 @@
+app.zen_browser.zen
+com.github.qarmin.czkawka
+com.heroicgameslauncher.hgl
+com.moonlight_stream.Moonlight
+com.protonvpn.www
+com.usebruno.Bruno
+com.visualstudio.code
+dev.zed.Zed
+io.missioncenter.MissionCenter
+io.podman_desktop.PodmanDesktop
+io.speedofsound.SpeedOfSound
+md.obsidian.Obsidian
+net.cozic.joplin_desktop
+org.telegram.desktop
