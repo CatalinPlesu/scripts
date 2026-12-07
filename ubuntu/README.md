@@ -55,4 +55,4 @@ Goes into containers, not onto the host:
 - `chsh -s /usr/bin/fish`; re-pair Syncthing (phone dcim/pictures, sync2)
 
 ## Tried and dropped on Fedora (do not reinstall)
-qtile, rofi, pywlroots, xset/xev/xinput, Xephyr, XFCE and GNOME groups, Thunar, sxiv, vapoursynth, video-downloader, Handy, rpm-ostree, uhubctl, cherrytree, zen browser, czkawka, heroic, speedofsound.
+qtile, rofi, pywlroots, xset/xev/xinput, Xephyr, XFCE and GNOME groups, Thunar, sxiv, vapoursynth, Handy, rpm-ostree, uhubctl, cherrytree, zen browser, czkawka, heroic, speedofsound.
