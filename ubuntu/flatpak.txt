@@ -8,4 +8,5 @@ io.podman_desktop.PodmanDesktop
 md.obsidian.Obsidian
 net.cozic.joplin_desktop
 net.waterfox.waterfox
+org.chromium.Chromium
 org.telegram.desktop

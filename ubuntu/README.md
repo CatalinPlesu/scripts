@@ -3,6 +3,11 @@
 Lists of what was deliberately installed on the old laptop (from `dnf history`, flatpak and $HOME tools).
 
 ## 1. apt + flatpak
+Preferred: metapac, with group files in the dotfiles at `~/.config/metapac/` (apt + flatpak backends only, snap not managed).
+First run `metapac unmanaged` and review it before ever running `metapac clean`, then `metapac sync`.
+metapac itself: build it in a container (`cargo install metapac`) and copy the binary to `~/.local/bin`.
+Keep snapd installed: the PSI/CKAD proctoring setup may need it. apt.txt / flatpak.txt below are the fallback.
+
 ```sh
 sudo add-apt-repository -y multiverse && sudo apt update
 grep -v '^#' apt.txt | xargs sudo apt install -y
@@ -24,7 +29,6 @@ sudo apt install -y linux-generic-hwe-24.04   # newer kernel for Ryzen 7840U / 7
 | crush, gum | Charm apt repo (repo.charm.sh/apt) |
 | librewolf | `sudo apt install extrepo && sudo extrepo enable librewolf && sudo apt install librewolf` |
 | google-chrome | .deb from google.com/chrome |
-| chromium | snap |
 | rustdesk | .deb from GitHub releases |
 | ROCm | AMD repo, only if needed |
 
